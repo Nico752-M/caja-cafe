@@ -487,6 +487,22 @@ textarea{resize:vertical; min-height:56px;}
 .riel-track.densidad-mini .acciones-comanda .corta{display:inline;}
 .riel-track.densidad-mini .acciones-comanda button.cobrar .full{display:inline;}
 
+
+/* ---------------- CUENTAS LARGAS: CONSUMO AGRUPADO POR DÍA ---------------- */
+.grupo-dia{border:1px solid var(--linea); border-radius:10px; margin-bottom:8px; background:var(--panel-2); overflow:hidden;}
+.grupo-dia>summary{list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; font-size:.84rem; font-weight:600; color:var(--crema); position:sticky; top:0; background:var(--panel-2); z-index:1;}
+.grupo-dia>summary::-webkit-details-marker{display:none;}
+.grupo-dia>summary::before{content:'▸'; margin-right:6px; color:var(--concreto); transition:transform .15s; display:inline-block;}
+.grupo-dia[open]>summary::before{transform:rotate(90deg);}
+.grupo-dia>summary .gd-tit{flex:1;}
+.grupo-dia>summary .gd-tit small{display:block; font-weight:400; font-size:.7rem; color:var(--concreto);}
+.grupo-dia>summary .gd-tot{font-family:'IBM Plex Mono',monospace; color:var(--oro-suave); white-space:nowrap;}
+.grupo-dia .recibo-item{padding:9px 12px;}
+.dias-barra{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:.72rem; color:var(--concreto);}
+.dia-cab-simple{display:flex; justify-content:space-between; padding:8px 0 4px; margin-top:6px; font-size:.74rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--concreto); border-bottom:1px solid var(--linea-fuerte);}
+.comanda .rango-dias{font-size:.58rem; color:#5c4b2e; margin:-2px 0 6px; font-family:'IBM Plex Mono',monospace;}
+.modal-box.ancho .modal-actions.sticky-acciones{position:sticky; bottom:-26px; background:var(--panel); padding:12px 0 4px; margin-bottom:-4px; border-top:1px solid var(--linea); z-index:2;}
+
 /* ---------------- DIVIDIR CUENTA ---------------- */
 .modal-sub{font-size:.78rem; color:var(--concreto); margin-bottom:18px;}
 .modo-toggle{display:flex; background:var(--panel-2); border:1px solid var(--linea); border-radius:10px; padding:4px; margin-bottom:20px;}
@@ -1718,6 +1734,7 @@ function renderPedidosPendientes(){
       <div class="papel">
         <div class="mesa-tag">${v.mesa ? 'Mesa '+v.mesa : 'Para llevar'}${v.cajero ? ' · '+v.cajero : ''}</div>
         <div class="items">${v.nota ? v.nota+' · ' : ''}${resumenItems(v.items)}</div>
+        ${(()=>{ const g = agruparItemsPorDia(v.items, v); return g.length>1 ? `<div class="rango-dias">📅 ${g.length} días · desde ${fechaCorta(g[g.length-1].dia)}</div>` : ''; })()}
         <div class="total-row"><span class="lbl">Total</span><span class="val">${fmt(v.total)}</span></div>
         <div class="acciones-comanda">
           <button onclick="abrirModalDetallePendiente('${v.id}')"><span class="full">Ver</span><span class="corta">V</span></button>
@@ -1742,7 +1759,7 @@ function abrirModalCobroPendiente(id){
     <h3>Cobrar cuenta ${v.mesa ? '· Mesa '+v.mesa : ''}</h3>
     <div class="fila-simple"><span class="n">Cliente</span><span class="p">${v.nota || 'Sin nombre'}</span></div>
     <div style="margin-bottom:14px;">
-      ${v.items.map(i=>`<div class="fila-simple"><span class="n">${i.cantidad}× ${i.nombre}</span><span class="p">${fmt(i.precio*i.cantidad)}</span></div>`).join('')}
+      ${htmlItemsCobroPorDia(v.items, v)}
       ${v.descuento ? `<div class="fila-simple"><span class="n">${v.descuento.tipo==='cortesia'?'Cortesía':'Descuento'} (${v.descuento.motivo})</span><span class="p">-${fmt(v.descuento.monto)}</span></div>` : ''}
       <div class="fila-simple" style="font-weight:600;"><span class="n">Total</span><span class="p">${fmt(v.total)}</span></div>
     </div>
@@ -2161,12 +2178,71 @@ function aplicarFechaItem(idx, iso){
   if(j>=0){ items[j].cantidad += it.cantidad; items.splice(idx,1); }
   renderModalDetallePendiente();
 }
-function htmlConsumoPorDia(items, v){
+/* etiqueta legible de un día (YYYY-MM-DD): Hoy / Ayer / lun 3 nov */
+function etiquetaDia(iso){
+  const h = hoyISO();
+  const ayer = diaDeTs(new Date(h+'T00:00:00').getTime() - 86400000);
+  if(iso===h) return 'Hoy · ' + fechaCorta(iso);
+  if(iso===ayer) return 'Ayer · ' + fechaCorta(iso);
+  const d = new Date(iso+'T00:00:00');
+  return d.toLocaleDateString('es-CO',{weekday:'short', day:'numeric', month:'short', year: d.getFullYear()!==new Date().getFullYear() ? 'numeric' : undefined});
+}
+/* agrupa los productos de una cuenta por día; el día más reciente primero. Conserva el índice original (idx) para poder editar. */
+function agruparItemsPorDia(items, v){
   const por = {};
-  items.forEach(i=>{ const d = diaItem(i,v); por[d] = (por[d]||0) + i.precio*i.cantidad; });
-  const dias = Object.keys(por).sort();
-  if(dias.length < 2) return '';
-  return dias.map(d=>`<div class="fila-simple" style="font-size:.78rem; color:var(--concreto);"><span class="n">Consumo del ${fechaCorta(d)}</span><span class="p">${fmt(por[d])}</span></div>`).join('');
+  items.forEach((it,idx)=>{
+    const d = diaItem(it, v);
+    (por[d] = por[d] || { dia:d, items:[], total:0, cant:0 });
+    por[d].items.push({ it, idx });
+    por[d].total += it.precio*it.cantidad;
+    por[d].cant += it.cantidad;
+  });
+  const grupos = Object.values(por).sort((a,b)=> b.dia.localeCompare(a.dia));
+  grupos.forEach(g=> g.items.sort((a,b)=> (a.it.tsAgregado||0)-(b.it.tsAgregado||0)));
+  return grupos;
+}
+function toggleDiaDetalle(dia, abierto){ if(detalleEditTemp){ detalleEditTemp.abiertos = detalleEditTemp.abiertos || {}; detalleEditTemp.abiertos[dia] = abierto; } }
+function toggleTodosDiasDetalle(abrir){
+  const v = CAJA.ventas.find(x=>x.id===detalleEditTemp.ventaId);
+  detalleEditTemp.abiertos = {};
+  agruparItemsPorDia(detalleEditTemp.items, v).forEach(g=>{ detalleEditTemp.abiertos[g.dia] = abrir; });
+  renderModalDetallePendiente();
+}
+function htmlItemsDetalle(i, idx, v){
+  return `
+      <div class="recibo-item">
+        <div class="ri-nom">${i.nombre}<small>${fmt(i.precio)} c/u</small><small>${textoFechaAgregado(i, v)} <button type="button" class="link-btn solo-admin" onclick="editarFechaItem(${idx})">cambiar</button></small>${detalleEditTemp.editFecha===idx ? `<input type="date" value="${diaItem(i,v)}" max="${hoyISO()}" onchange="aplicarFechaItem(${idx}, this.value)" style="margin-top:6px;">` : ''}</div>
+        <div class="qty-ctrl"><button onclick="cambiarCantidadDetalle(${idx},-1)">–</button><span class="n">${i.cantidad}</span><button onclick="cambiarCantidadDetalle(${idx},1)">+</button></div>
+        <div class="ri-precio">${fmt(i.precio*i.cantidad)}</div>
+      </div>`;
+}
+function htmlListaDetallePorDia(items, v){
+  if(!items.length) return '<div class="vacio">Sin productos</div>';
+  const grupos = agruparItemsPorDia(items, v);
+  if(grupos.length < 2) return items.map((i,idx)=>htmlItemsDetalle(i, idx, v)).join('');
+  const ab = detalleEditTemp.abiertos || {};
+  const masReciente = grupos[0].dia;
+  return `<div class="dias-barra"><span>${grupos.length} días de consumo</span><span><button type="button" class="link-btn" onclick="toggleTodosDiasDetalle(true)">Expandir todo</button> · <button type="button" class="link-btn" onclick="toggleTodosDiasDetalle(false)">Contraer todo</button></span></div>` +
+    grupos.map(g=>{
+      const abierto = ab[g.dia]===undefined ? g.dia===masReciente : !!ab[g.dia];
+      return `<details class="grupo-dia" ${abierto?'open':''} ontoggle="toggleDiaDetalle('${g.dia}', this.open)">
+        <summary><span class="gd-tit">${etiquetaDia(g.dia)}<small>${g.cant} producto${g.cant===1?'':'s'}</small></span><span class="gd-tot">${fmt(g.total)}</span></summary>
+        ${g.items.map(x=>htmlItemsDetalle(x.it, x.idx, v)).join('')}
+      </details>`;
+    }).join('');
+}
+/* para cobro y pre-cuenta: líneas simples agrupadas por día (si hay más de un día) */
+function htmlItemsCobroPorDia(items, v){
+  const grupos = agruparItemsPorDia(items, v);
+  const fila = i=>`<div class="fila-simple"><span class="n">${i.cantidad}× ${i.nombre}</span><span class="p">${fmt(i.precio*i.cantidad)}</span></div>`;
+  if(grupos.length < 2) return items.map(fila).join('');
+  return grupos.slice().reverse().map(g=>`<div class="dia-cab-simple"><span>${etiquetaDia(g.dia)}</span><span>${fmt(g.total)}</span></div>${g.items.map(x=>fila(x.it)).join('')}`).join('');
+}
+function htmlItemsPrecuentaPorDia(items, v){
+  const grupos = agruparItemsPorDia(items, v);
+  const fila = i=>`<div class="ri-fila" style="font-weight:600;"><span>${i.cantidad} x ${i.nombre}</span><span>${fmt(i.precio*i.cantidad)}</span></div>`;
+  if(grupos.length < 2) return items.map(fila).join('');
+  return grupos.slice().reverse().map(g=>`<div class="ri-fila" style="margin-top:6px; text-decoration:underline;"><span>${etiquetaDia(g.dia)}</span><span>${fmt(g.total)}</span></div>${g.items.map(x=>fila(x.it)).join('')}`).join('');
 }
 
 function cambiarCantidadDetalle(idx, delta){
@@ -2239,14 +2315,8 @@ function renderModalDetallePendiente(){
       <div class="campo" style="margin-bottom:0;"><label>Mesa</label><select onchange="detalleEditTemp.mesa=this.value">${mesaOpts}</select></div>
     </div>
     <div style="margin-bottom:14px;">
-    ${detalleEditTemp.items.length ? detalleEditTemp.items.map((i,idx)=>`
-      <div class="recibo-item">
-        <div class="ri-nom">${i.nombre}<small>${fmt(i.precio)} c/u</small><small>${textoFechaAgregado(i, v)} <button type="button" class="link-btn solo-admin" onclick="editarFechaItem(${idx})">cambiar</button></small>${detalleEditTemp.editFecha===idx ? `<input type="date" value="${diaItem(i,v)}" max="${hoyISO()}" onchange="aplicarFechaItem(${idx}, this.value)" style="margin-top:6px;">` : ''}</div>
-        <div class="qty-ctrl"><button onclick="cambiarCantidadDetalle(${idx},-1)">–</button><span class="n">${i.cantidad}</span><button onclick="cambiarCantidadDetalle(${idx},1)">+</button></div>
-        <div class="ri-precio">${fmt(i.precio*i.cantidad)}</div>
-      </div>`).join('') : '<div class="vacio">Sin productos</div>'}
+    ${htmlListaDetallePorDia(detalleEditTemp.items, v)}
     </div>
-    ${htmlConsumoPorDia(detalleEditTemp.items, v)}
     <div class="fila-simple"><span class="n">Subtotal</span><span class="p">${fmt(subtotal)}</span></div>
     ${montoDesc>0 ? `<div class="fila-simple"><span class="n" style="color:var(--vino-suave);">${d.tipo==='cortesia'?'Cortesía':'Descuento'} (${d.motivo})</span><span class="p" style="color:var(--vino-suave);">-${fmt(montoDesc)}</span></div>` : ''}
     <div class="solo-admin">
@@ -2272,7 +2342,7 @@ function renderModalDetallePendiente(){
     </div>
     </div>
     <div class="fila-simple" style="font-weight:600; margin-top:6px;"><span class="n">Total</span><span class="p">${fmt(total)}</span></div>
-    <div class="modal-actions" style="margin-top:16px; flex-wrap:wrap;">
+    <div class="modal-actions sticky-acciones" style="margin-top:16px; flex-wrap:wrap;">
       <button class="btn btn-outline" onclick="document.getElementById('modal-root').innerHTML=''">Cerrar</button>
       <button class="btn btn-oro" onclick="guardarDetallePendiente()">Guardar cambios</button>
     </div>
@@ -3457,7 +3527,7 @@ function imprimirPrecuenta(id){
     ${v.nota ? `<div class="ri-fila"><span>CLIENTE:</span><span>${v.nota}</span></div>` : ''}
     ${v.mesa ? `<div class="ri-fila"><span>MESA:</span><span>${v.mesa}</span></div>` : ''}
     <div class="ri-linea"></div>
-    ${v.items.map(i=>`<div class="ri-fila" style="font-weight:600;"><span>${i.cantidad} x ${i.nombre}</span><span>${fmt(i.precio*i.cantidad)}</span></div>`).join('')}
+    ${htmlItemsPrecuentaPorDia(v.items, v)}
     <div class="ri-linea"></div>
     <div class="ri-fila"><span>SUBTOTAL:</span><span>${fmt(v.subtotal)}</span></div>
     ${v.descuento ? `<div class="ri-fila"><span>${v.descuento.tipo==='cortesia'?'CORTESÍA':'DESCUENTO'} (${v.descuento.motivo}):</span><span>-${fmt(v.descuento.monto)}</span></div>` : ''}
