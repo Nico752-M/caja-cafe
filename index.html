@@ -1253,6 +1253,7 @@ let RESERVAS = { lista:[] };
 let PRODUCTOS = { lista:[] };
 let INVENTARIO = { lista:[] };
 let MERMAS = { lista:[] };
+let ENTRADAS = { lista:[] };
 
 let pedido = {}; // productoId -> {productoId, nombre, precio, cantidad}
 let descuentoActual = { tipo:'ninguno', valor:0, motivo:'' };
@@ -1441,9 +1442,9 @@ function textoPago(v){
 }
 async function cargarDatos(){
   try{
-    const [insumosRows, productosRows, recetaRows, estadoRows, ventasRows, ventaItemsRows, cierresRows, cierreMetodosRows, reservasRows, turnosRows, movimientosRows, mermasRows] = await Promise.all([
+    const [insumosRows, productosRows, recetaRows, estadoRows, ventasRows, ventaItemsRows, cierresRows, cierreMetodosRows, reservasRows, turnosRows, movimientosRows, mermasRows, entradasRows] = await Promise.all([
       oListAll('insumos'), oListAll('productos'), oListAll('receta_items'), oListAll('caja_estado'),
-      oListAll('ventas'), oListAll('venta_items'), oListAll('cierres'), oListAll('cierre_metodos'), oListAll('reservas'), oListAll('turnos'), oListAll('movimientos_caja'), oListAll('mermas')
+      oListAll('ventas'), oListAll('venta_items'), oListAll('cierres'), oListAll('cierre_metodos'), oListAll('reservas'), oListAll('turnos'), oListAll('movimientos_caja'), oListAll('mermas'), oListAll('entradas')
     ]);
 
     INVENTARIO = { lista: insumosRows.map(r=>({ id:r.id, nombre:r.nombre, unidad:r.unidad, stock:Number(r.stock), minimo:Number(r.minimo) })) };
@@ -1473,6 +1474,7 @@ async function cargarDatos(){
     CAJA.movimientos = movimientosRows.map(m=>({ id:m.id, fecha: fechaOracleAISO(m.fecha), tipo:m.tipo, monto:Number(m.monto), motivo:m.motivo, cajero:m.cajero||null, ts:Number(m.ts), cerrada: !!Number(m.cerrada) }));
 
     MERMAS = { lista: mermasRows.map(m=>({ id:m.id, fecha:fechaOracleAISO(m.fecha), insumoId:m.insumo_id, nombre:m.nombre, unidad:m.unidad, cantidad:Number(m.cantidad), motivo:m.motivo, detalle:m.detalle||'', cajero:m.cajero||null, ts:Number(m.ts), estado:m.estado||'activa', motivoAnulacion:m.motivo_anulacion||null, anuladaTs:m.anulada_ts!=null?Number(m.anulada_ts):null, anuladaPor:m.anulada_por||null })) };
+    ENTRADAS = { lista: entradasRows.map(m=>({ id:m.id, fecha:fechaOracleAISO(m.fecha), insumoId:m.insumo_id, nombre:m.nombre, unidad:m.unidad, cantidad:Number(m.cantidad), motivo:m.motivo, detalle:m.detalle||'', cajero:m.cajero||null, ts:Number(m.ts), estado:m.estado||'activa', motivoAnulacion:m.motivo_anulacion||null, anuladaTs:m.anulada_ts!=null?Number(m.anulada_ts):null, anuladaPor:m.anulada_por||null })) };
 
     mostrarToast('Datos cargados desde Oracle ✓');
   }catch(e){
@@ -4025,6 +4027,7 @@ function renderInventario(){
   const listaFiltrada = buscarInv ? INVENTARIO.lista.filter(i=>i.nombre.toLowerCase().includes(buscarInv)) : INVENTARIO.lista;
   document.getElementById('inv-count').textContent = listaFiltrada.length + (buscarInv ? ` de ${INVENTARIO.lista.length}` : '');
   renderHistorialBajas();
+  renderHistorialEntradas();
   const body = document.getElementById('inv-tabla-body');
   body.innerHTML = listaFiltrada.length ? listaFiltrada.map(i=>{
     const agotado = i.stock <= 0;
@@ -4037,7 +4040,7 @@ function renderInventario(){
       <td class="mono">${i.minimo}</td>
       <td><div style="display:flex; gap:6px;">
         <input class="mini-input" type="number" id="ajuste-${i.id}" step="any" placeholder="cant. (ej: 0.5)">
-        <button class="btn btn-outline btn-sm" onclick="ajustarStockInput('${i.id}')">+</button>
+        <button class="btn btn-outline btn-sm" onclick="abrirModalEntrada('${i.id}')">+</button>
       </div></td>
       <td><button class="link-btn" onclick="abrirModalInsumo('${i.id}')">Editar</button> <button class="link-btn" onclick="abrirModalBaja('${i.id}')">Baja</button> <button class="link-btn danger" onclick="eliminarInsumo('${i.id}')">Eliminar</button></td>
     </tr>`;
@@ -4215,6 +4218,149 @@ async function confirmarAnulacionBaja(id){
     mostrarToast('No se pudo anular la baja en Oracle');
   }
 }
+
+/* ---------- ENTRADAS / INGRESOS DE INVENTARIO ---------- */
+const MOTIVOS_ENTRADA = ['Compra a proveedor','Donación','Devolución','Corrección de inventario','Otro'];
+function abrirModalEntrada(id){
+  const i = INVENTARIO.lista.find(x=>x.id===id);
+  if(!i) return;
+  const pre = document.getElementById('ajuste-'+id);
+  const cantPre = pre && pre.value ? pre.value : '';
+  document.getElementById('modal-root').innerHTML = `<div class="overlay"><div class="modal-box">
+    <h3 style="margin-bottom:6px;">Registrar ingreso</h3>
+    <div class="modal-sub">${escaparTexto(i.nombre)} · stock actual: ${Math.max(0,i.stock)} ${i.unidad}</div>
+    <div class="campo" style="text-align:left;"><label>Cantidad que entra (${i.unidad})</label><input type="number" id="entrada-cantidad" min="0" step="any" value="${cantPre}" placeholder="Ej: 10"></div>
+    <div class="campo" style="text-align:left;"><label>Motivo</label>
+      <select id="entrada-motivo">${MOTIVOS_ENTRADA.map(m=>`<option value="${m}">${m}</option>`).join('')}</select>
+    </div>
+    <div class="campo" style="text-align:left;"><label>Detalle (opcional)</label><textarea id="entrada-detalle" placeholder="Ej: pedido del proveedor del martes, factura #123…"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+      <button class="btn btn-oro" onclick="confirmarEntrada('${id}')">Registrar ingreso</button>
+    </div>
+  </div></div>`;
+}
+async function confirmarEntrada(id){
+  const i = INVENTARIO.lista.find(x=>x.id===id);
+  if(!i) return;
+  const cantidad = parseFloat(document.getElementById('entrada-cantidad').value);
+  const motivo = document.getElementById('entrada-motivo').value;
+  const detalle = document.getElementById('entrada-detalle').value.trim();
+  if(!cantidad || cantidad<=0){ mostrarToast('Ingresa una cantidad válida'); return; }
+  if(motivo==='Otro' && !detalle){ mostrarToast('Si el motivo es "Otro", explica el detalle'); return; }
+  const entrada = { id:uid('en'), fecha:fechaOperativa(), insumoId:i.id, nombre:i.nombre, unidad:i.unidad, cantidad, motivo, detalle,
+    cajero:nombreUsuarioActual(), ts:Date.now(), estado:'activa', motivoAnulacion:null, anuladaTs:null, anuladaPor:null };
+  let guardada = false;
+  try{
+    await oInsert('entradas', { id:entrada.id, fecha:aOracleFecha(entrada.fecha), insumo_id:entrada.insumoId, nombre:entrada.nombre, unidad:entrada.unidad,
+      cantidad:entrada.cantidad, motivo:entrada.motivo, detalle:entrada.detalle, cajero:entrada.cajero, ts:entrada.ts, estado:'activa',
+      motivo_anulacion:null, anulada_ts:null, anulada_por:null });
+    guardada = true;
+    const fresco = await oFetch(`insumos/${encodeURIComponent(id)}`);
+    const nuevoStock = Math.max(0, Number(fresco.stock)) + cantidad;
+    await oUpdate('insumos', id, { id:fresco.id, nombre:fresco.nombre, unidad:fresco.unidad, stock:nuevoStock, minimo:fresco.minimo });
+    i.stock = nuevoStock;
+    ENTRADAS.lista.push(entrada);
+    document.getElementById('modal-root').innerHTML = '';
+    mostrarToast('Ingreso registrado: ' + cantidad + ' ' + i.unidad + ' de ' + i.nombre);
+    renderInventario(); actualizarBadgeInventario(); renderCaja();
+  }catch(e){
+    console.error(e);
+    if(guardada){ try{ await oDelete('entradas', entrada.id); }catch(_){} }
+    mostrarToast('No se pudo registrar el ingreso en Oracle');
+  }
+}
+function renderHistorialEntradas(){
+  const sec = document.getElementById('view-inventario');
+  if(!sec) return;
+  let card = document.getElementById('card-entradas');
+  if(!card){
+    card = document.createElement('div');
+    card.className = 'card'; card.id = 'card-entradas'; card.style.marginTop = '20px';
+    card.innerHTML = `<h3>Historial de ingresos <span class="ver-todo" id="entradas-count">0</span></h3>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+        <input type="date" id="entradas-fecha" onchange="renderHistorialEntradas()" style="max-width:180px;">
+        <button class="btn btn-outline btn-sm" onclick="document.getElementById('entradas-fecha').value=''; renderHistorialEntradas()">Ver todas</button>
+      </div>
+      <div class="inv-tabla-wrap">
+        <table class="hist-tabla">
+          <thead><tr><th>Fecha</th><th>Insumo</th><th>Cantidad</th><th>Motivo</th><th>Registró</th><th></th></tr></thead>
+          <tbody id="entradas-body"></tbody>
+        </table>
+      </div>`;
+    sec.appendChild(card);
+  }
+  const filtro = (document.getElementById('entradas-fecha') || {}).value || '';
+  let lista = [...ENTRADAS.lista].sort((a,b)=>b.ts-a.ts);
+  if(filtro) lista = lista.filter(m=>m.fecha===filtro);
+  document.getElementById('entradas-count').textContent = lista.length + (lista.length===1 ? ' ingreso' : ' ingresos');
+  const body = document.getElementById('entradas-body');
+  body.innerHTML = lista.length ? lista.slice(0,200).map(m=>{
+    const anulada = m.estado==='anulada';
+    const hora = new Date(m.ts).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
+    return `<tr style="${anulada?'opacity:.55;':''}">
+      <td class="mono">${fechaCorta(m.fecha)} · ${hora}</td>
+      <td>${escaparTexto(m.nombre)}</td>
+      <td class="mono">${m.cantidad} ${escaparTexto(m.unidad)}</td>
+      <td>${escaparTexto(m.motivo)}
+        ${m.detalle ? `<br><span style="color:var(--concreto); font-size:.74rem;">${escaparTexto(m.detalle)}</span>` : ''}
+        ${anulada ? `<br><span style="color:var(--vino-suave); font-size:.74rem;">Anulado: ${escaparTexto(m.motivoAnulacion||'')}${m.anuladaPor ? ' · '+escaparTexto(m.anuladaPor) : ''}</span>` : ''}
+      </td>
+      <td>${escaparTexto(m.cajero||'—')}</td>
+      <td>${anulada ? '<span class="tag" style="background:rgba(138,53,53,.22); color:var(--vino-suave);">Anulado</span>' : `<button class="link-btn danger" onclick="abrirModalAnularEntrada('${m.id}')">Anular</button>`}</td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="6" class="vacio">No hay ingresos registrados</td></tr>`;
+}
+function filaEntradaOracle(m, extra){
+  return Object.assign({
+    id:m.id, fecha:aOracleFecha(m.fecha), insumo_id:m.insumoId, nombre:m.nombre, unidad:m.unidad,
+    cantidad:m.cantidad, motivo:m.motivo, detalle:m.detalle||'', cajero:m.cajero, ts:m.ts, estado:m.estado,
+    motivo_anulacion:m.motivoAnulacion||null, anulada_ts:m.anuladaTs||null, anulada_por:m.anuladaPor||null
+  }, extra||{});
+}
+function abrirModalAnularEntrada(id){
+  const m = ENTRADAS.lista.find(x=>x.id===id);
+  if(!m || m.estado==='anulada') return;
+  document.getElementById('modal-root').innerHTML = `<div class="overlay"><div class="modal-box">
+    <h3 style="margin-bottom:6px;">Anular ingreso</h3>
+    <div class="modal-sub">${escaparTexto(m.nombre)} · ${m.cantidad} ${escaparTexto(m.unidad)} · ${escaparTexto(m.motivo)}<br>Al anularlo, esa cantidad se descuenta del inventario.</div>
+    <div class="campo" style="text-align:left;"><label>Motivo de la anulación</label><textarea id="anular-entrada-motivo" placeholder="Ej: me equivoqué de insumo, cantidad mal digitada…"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+      <button class="btn btn-vino" onclick="confirmarAnulacionEntrada('${id}')">Anular ingreso</button>
+    </div>
+  </div></div>`;
+}
+async function confirmarAnulacionEntrada(id){
+  const m = ENTRADAS.lista.find(x=>x.id===id);
+  if(!m || m.estado==='anulada') return;
+  const motivo = document.getElementById('anular-entrada-motivo').value.trim();
+  if(!motivo){ mostrarToast('Escribe el motivo de la anulación'); return; }
+  const ts = Date.now();
+  const quien = nombreUsuarioActual();
+  let marcada = false;
+  try{
+    await oUpdate('entradas', m.id, filaEntradaOracle(m, { estado:'anulada', motivo_anulacion:motivo, anulada_ts:ts, anulada_por:quien }));
+    marcada = true;
+    let fresco = null;
+    try{ fresco = await oFetch(`insumos/${encodeURIComponent(m.insumoId)}`); }catch(_){ /* el insumo pudo haberse eliminado */ }
+    if(fresco){
+      const nuevoStock = Math.max(0, Math.max(0, Number(fresco.stock)) - m.cantidad);
+      await oUpdate('insumos', fresco.id, { id:fresco.id, nombre:fresco.nombre, unidad:fresco.unidad, stock:nuevoStock, minimo:fresco.minimo });
+      const i = INVENTARIO.lista.find(x=>x.id===m.insumoId);
+      if(i) i.stock = nuevoStock;
+    }
+    m.estado = 'anulada'; m.motivoAnulacion = motivo; m.anuladaTs = ts; m.anuladaPor = quien;
+    document.getElementById('modal-root').innerHTML = '';
+    mostrarToast(fresco ? 'Ingreso anulado e inventario ajustado' : 'Ingreso anulado (el insumo ya no existe)');
+    renderInventario(); actualizarBadgeInventario(); renderCaja();
+  }catch(e){
+    console.error(e);
+    if(marcada){ try{ await oUpdate('entradas', m.id, filaEntradaOracle(m)); }catch(_){} }
+    mostrarToast('No se pudo anular el ingreso en Oracle');
+  }
+}
+
 function eliminarInsumo(id){
   confirmar('¿Eliminar este insumo? Las recetas que lo usan quedarán sin ese ingrediente.', async ()=>{
     try{
