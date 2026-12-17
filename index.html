@@ -3346,14 +3346,30 @@ async function restaurarInventarioPorAnulacion(itemsVenta){
     if(!prod || !prod.receta || !prod.receta.length) return;
     prod.receta.forEach(r=>{ necesita[r.insumoId] = (necesita[r.insumoId]||0) + r.cantidad*it.cantidad; });
   });
-  for(const insumoId of Object.keys(necesita)){
-    if(!necesita[insumoId]) continue;
-    const fresco = await oFetch(`insumos/${encodeURIComponent(insumoId)}`);
-    if(!fresco) continue;
-    const nuevoStock = Number(fresco.stock) + necesita[insumoId];
-    await oUpdate('insumos', insumoId, { id:fresco.id, nombre:fresco.nombre, unidad:fresco.unidad, stock:nuevoStock, minimo:fresco.minimo });
-    const local = INVENTARIO.lista.find(i=>i.id===insumoId);
-    if(local) local.stock = nuevoStock;
+  const aplicados = []; // lo que ya se sumó, por si hay que deshacer
+  try{
+    for(const insumoId of Object.keys(necesita)){
+      if(!necesita[insumoId]) continue;
+      const fresco = await oFetch(`insumos/${encodeURIComponent(insumoId)}`);
+      if(!fresco) continue;
+      const nuevoStock = Number(fresco.stock) + necesita[insumoId];
+      await oUpdate('insumos', insumoId, { id:fresco.id, nombre:fresco.nombre, unidad:fresco.unidad, stock:nuevoStock, minimo:fresco.minimo });
+      aplicados.push({ insumoId, cantidad: necesita[insumoId] });
+      const local = INVENTARIO.lista.find(i=>i.id===insumoId);
+      if(local) local.stock = nuevoStock;
+    }
+  }catch(e){
+    // si algo falló, se resta lo que ya se había devuelto
+    for(const a of aplicados){
+      try{
+        const f = await oFetch(`insumos/${encodeURIComponent(a.insumoId)}`);
+        const stockRevertido = Number(f.stock) - a.cantidad;
+        await oUpdate('insumos', a.insumoId, { id:f.id, nombre:f.nombre, unidad:f.unidad, stock:stockRevertido, minimo:f.minimo });
+        const l = INVENTARIO.lista.find(i=>i.id===a.insumoId);
+        if(l) l.stock = stockRevertido;
+      }catch(_){}
+    }
+    throw e;
   }
 }
 let anulacionActual = null;
@@ -3379,29 +3395,46 @@ function abrirModalAnularVenta(id){
   </div></div>`;
 }
 
+let anulandoVenta = false; // evita doble clic / dos anulaciones al mismo tiempo
 async function confirmarAnulacionVenta(){
+  if(anulandoVenta) return;
   const motivo = document.getElementById('anular-motivo').value.trim();
   if(!motivo){ mostrarToast('Escribe el motivo de la anulación'); return; }
   const v = CAJA.ventas.find(x=>x.id===anulacionActual.id);
   if(!v) return;
+  anulandoVenta = true;
+  let marcada = false;
   try{
-    await restaurarInventarioPorAnulacion(v.items);
+    // 1) releer la venta desde Oracle: si otro equipo ya la anuló, no devolvemos nada
+    const fresca = await oFetch(`ventas/${encodeURIComponent(v.id)}`);
+    if(fresca && fresca.estado === 'anulada'){
+      v.estado = 'anulada';
+      document.getElementById('modal-root').innerHTML = '';
+      mostrarToast('Esa venta ya estaba anulada. No se devolvió inventario otra vez');
+      renderCaja(); renderResumen(); renderEstadisticas();
+      return;
+    }
+    // 2) primero se marca la venta como anulada
     const ts = Date.now();
     const cajero = nombreUsuarioActual();
-    await oUpdate('ventas', v.id, {
-      id:v.id, fecha:aOracleFecha(v.fecha), hora:v.hora, ts:v.ts, subtotal:v.subtotal,
-      descuento_tipo: v.descuento?v.descuento.tipo:null, descuento_valor: v.descuento?v.descuento.valor:null,
-      descuento_motivo: v.descuento?v.descuento.motivo:null, descuento_monto: v.descuento?v.descuento.monto:0,
-      servicio_porcentaje: v.servicioPorcentaje, servicio_monto: v.servicioMonto||0,
-      total:v.total, metodo:v.metodo, metodo2:v.metodo2||null, monto2:v.monto2!=null?v.monto2:null, recibido:v.recibido, cambio:v.cambio, nota:v.nota, cajero:v.cajero, cerrada:0, mesa:v.mesa,
-      estado:'anulada', motivo_anulacion: motivo, anulada_ts: ts, anulada_por: cajero,
-      fecha_pago: v.fechaPago ? aOracleFecha(v.fechaPago) : null, hora_pago: v.horaPago||null, ts_pago: v.tsPago||null
-    });
+    await oUpdate('ventas', v.id, filaVentaOracle(v, {
+      estado:'anulada', motivo_anulacion: motivo, anulada_ts: ts, anulada_por: cajero
+    }));
+    marcada = true;
+    // 3) después se devuelve el inventario
+    await restaurarInventarioPorAnulacion(v.items);
     v.estado = 'anulada'; v.motivoAnulacion = motivo; v.anuladaTs = ts; v.anuladaPor = cajero;
     document.getElementById('modal-root').innerHTML = '';
     mostrarToast('Pedido anulado e inventario devuelto');
     renderCaja(); renderResumen(); renderEstadisticas(); actualizarBadgeInventario();
-  }catch(e){ console.error(e); mostrarToast('No se pudo anular el pedido en Oracle'); }
+  }catch(e){
+    console.error(e);
+    // si ya se había marcado y falló el inventario, se deshace la marca
+    if(marcada){ try{ await oUpdate('ventas', v.id, filaVentaOracle(v)); }catch(_){} }
+    mostrarToast('No se pudo anular el pedido. Revisa la conexión e intenta de nuevo');
+  }finally{
+    anulandoVenta = false;
+  }
 }
 
 function renderPedidosAnulados(){

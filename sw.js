@@ -1,6 +1,6 @@
 /* Sube este número cada vez que despliegues cambios nuevos en Vercel,
     si no, los usuarios seguirán viendo la versión vieja guardada en caché. */
-  const CACHE = 'cafe-real-v14';
+  const CACHE = 'cafe-real-v15';
   const SHELL = ['/', '/manifest.json'];
 
   self.addEventListener('install', (e) => {
