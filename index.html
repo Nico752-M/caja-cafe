@@ -289,6 +289,9 @@ main{max-width:1360px; margin:0 auto; padding:22px 20px 90px;}
 .stock-badge.agotado{color:#e57373; font-weight:700;}
 .stock-badge.ok{color:var(--salvia-suave);}
 .mini-input{width:90px; text-align:right; font-family:'IBM Plex Mono',monospace; padding:6px 8px; font-size:.8rem;}
+.hist-tabs{display:flex; gap:6px; margin-bottom:16px; background:var(--panel-2); border:1px solid var(--linea); border-radius:10px; padding:4px; width:fit-content;}
+.hist-tabs button{padding:8px 18px; font-size:.78rem; border-radius:7px; color:var(--concreto);}
+.hist-tabs button.active{background:var(--oro); color:var(--hierro); font-weight:600;}
 .add-insumo-form{display:grid; grid-template-columns:2fr 1fr 1fr 1fr auto; gap:8px; margin-bottom:18px; align-items:end;}
 @media (max-width:760px){.add-insumo-form{grid-template-columns:1fr 1fr;}}
 .add-insumo-form label{display:block; font-size:.68rem; letter-spacing:.05em; text-transform:uppercase; color:var(--concreto); margin-bottom:5px;}
@@ -4026,8 +4029,10 @@ function renderInventario(){
   const buscarInv = ((document.getElementById('inv-buscar')||{}).value || '').trim().toLowerCase();
   const listaFiltrada = buscarInv ? INVENTARIO.lista.filter(i=>i.nombre.toLowerCase().includes(buscarInv)) : INVENTARIO.lista;
   document.getElementById('inv-count').textContent = listaFiltrada.length + (buscarInv ? ` de ${INVENTARIO.lista.length}` : '');
+  asegurarTabsHistorial();
   renderHistorialBajas();
   renderHistorialEntradas();
+  setHistInvTab(histInvTab);
   const body = document.getElementById('inv-tabla-body');
   body.innerHTML = listaFiltrada.length ? listaFiltrada.map(i=>{
     const agotado = i.stock <= 0;
@@ -4080,6 +4085,27 @@ async function ajustarStockInput(id){
   }catch(e){ console.error(e); mostrarToast('No se pudo ajustar el stock en Oracle'); }
 }
 /* ---------- BAJAS / MERMAS DE INVENTARIO ---------- */
+let histInvTab = 'bajas';
+function setHistInvTab(t){
+  histInvTab = t;
+  const cb = document.getElementById('card-bajas');
+  const ce = document.getElementById('card-entradas');
+  if(cb) cb.classList.toggle('hidden', t!=='bajas');
+  if(ce) ce.classList.toggle('hidden', t!=='entradas');
+  document.querySelectorAll('#hist-inv-tabs button').forEach(b=>b.classList.toggle('active', b.dataset.t===t));
+}
+function asegurarTabsHistorial(){
+  const sec = document.getElementById('view-inventario');
+  if(!sec) return;
+  let tabs = document.getElementById('hist-inv-tabs');
+  if(!tabs){
+    tabs = document.createElement('div');
+    tabs.id = 'hist-inv-tabs'; tabs.className = 'hist-tabs'; tabs.style.marginTop = '20px';
+    tabs.innerHTML = `<button data-t="bajas" onclick="setHistInvTab('bajas')">Historial de bajas</button><button data-t="entradas" onclick="setHistInvTab('entradas')">Historial de ingresos</button>`;
+    sec.appendChild(tabs);
+  }
+}
+
 const MOTIVOS_BAJA = ['Vencido','Derrame','Error de cocina','Daño o rotura','Cortesía','Otro'];
 function abrirModalBaja(id){
   const i = INVENTARIO.lista.find(x=>x.id===id);
