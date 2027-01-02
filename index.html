@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Café Real · Caja</title>
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#15120e">
+<meta name="theme-color" content="#0B1B2B">
 <link rel="icon" href="/icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -104,7 +104,7 @@ body.rol-mesero .riel-wrap{order:-1;}
 @keyframes entra-aviso{from{opacity:0; transform:translateY(12px);} to{opacity:1; transform:none;}}
 @keyframes latido-riel{0%,100%{box-shadow:none;} 40%{box-shadow:0 0 0 3px rgba(35,74,114,.35);}}
 .riel-wrap.nuevo{animation:latido-riel 1s ease 2;}
-.comanda.nueva .papel{box-shadow:0 0 0 2px var(--oro) inset;}
+.comanda.nueva .papel{box-shadow:0 0 0 2px #8FB8E8 inset;}
 @media (max-width:860px){ #aviso-nuevo-pedido{left:12px; right:12px; bottom:12px; max-width:none;} }
 
 /* usuarios: tabla del modal */
@@ -451,19 +451,19 @@ textarea{resize:vertical; min-height:56px;}
 .comanda.rasgando{animation:rasgarPapel .4s ease forwards !important;}
 .pinza{position:absolute; top:0; left:50%; transform:translateX(-50%); width:14px; height:14px; z-index:2;}
 .pinza::before{content:''; position:absolute; inset:0; background:linear-gradient(160deg,#c9c9c9,#8a8a8a 55%,#5c5c5c); border-radius:3px; box-shadow:0 2px 3px rgba(0,0,0,.5);}
-.papel{background:linear-gradient(180deg,var(--oro-suave),#dcc07f); border-radius:2px 2px 6px 6px; padding:13px 12px 10px; box-shadow:0 8px 14px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.3) inset; position:relative; color:#2a2115;}
-.papel::before{content:''; position:absolute; left:0; right:0; top:0; height:9px; background-image:repeating-linear-gradient(90deg, transparent 0 6px, rgba(21,18,14,.12) 6px 8px); background-position:0 -2px;}
+.papel{background:var(--madera); border-radius:2px 2px 6px 6px; padding:13px 12px 10px; box-shadow:0 8px 14px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.3) inset; position:relative; color:#F7F4EC;}
+.papel::before{content:''; position:absolute; left:0; right:0; top:0; height:9px; background-image:repeating-linear-gradient(90deg, transparent 0 6px, rgba(247,244,236,.16) 6px 8px); background-position:0 -2px;}
 .papel .mesa-tag{font-family:'Fraunces',serif; font-weight:700; font-size:.86rem; margin-bottom:5px; padding-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.papel .items{font-size:.68rem; line-height:1.4; color:#3a2f1c; margin-bottom:8px;}
-.papel .total-row{display:flex; justify-content:space-between; align-items:baseline; border-top:1px dashed rgba(42,33,21,.35); padding-top:7px; margin-bottom:8px;}
-.papel .total-row .lbl{font-size:.58rem; letter-spacing:.07em; text-transform:uppercase; color:#5c4b2e;}
-.papel .total-row .val{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:.84rem; color:#231b0f;}
+.papel .items{font-size:.68rem; line-height:1.4; color:#DCE3EC; margin-bottom:8px;}
+.papel .total-row{display:flex; justify-content:space-between; align-items:baseline; border-top:1px dashed rgba(247,244,236,.35); padding-top:7px; margin-bottom:8px;}
+.papel .total-row .lbl{font-size:.58rem; letter-spacing:.07em; text-transform:uppercase; color:#AEBBCB;}
+.papel .total-row .val{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:.84rem; color:#fff;}
 .papel .acciones-comanda{display:grid; grid-template-columns:1fr 1fr; gap:4px;}
-.papel .acciones-comanda button{background:rgba(21,18,14,.08); border:1px solid rgba(21,18,14,.22); border-radius:5px; padding:5px 3px; font-size:.63rem; font-weight:600; letter-spacing:.01em; color:#2a2115; transition:background .15s;}
-.papel .acciones-comanda button:hover{background:rgba(21,18,14,.18);}
-.papel .acciones-comanda button.cobrar{grid-column:1/3; background:var(--salvia); color:#fff; border-color:var(--salvia);}
-.papel .acciones-comanda button.cobrar:hover{background:#16324F;}
-.papel .acciones-comanda button.anular{color:var(--vino-suave); border-color:rgba(198,91,91,.4);}
+.papel .acciones-comanda button{background:rgba(247,244,236,.10); border:1px solid rgba(247,244,236,.30); border-radius:5px; padding:5px 3px; font-size:.63rem; font-weight:600; letter-spacing:.01em; color:#F7F4EC; transition:background .15s;}
+.papel .acciones-comanda button:hover{background:rgba(247,244,236,.22);}
+.papel .acciones-comanda button.cobrar{grid-column:1/3; background:#F7F4EC; color:var(--madera); border-color:#F7F4EC; font-weight:700;}
+.papel .acciones-comanda button.cobrar:hover{background:#fff;}
+.papel .acciones-comanda button.anular{color:#FF9E9E; border-color:rgba(255,158,158,.5);}
 .papel .acciones-comanda button.anular:hover{background:rgba(198,91,91,.16);}
 .papel .acciones-comanda .corta{display:none;}
 
@@ -503,7 +503,7 @@ textarea{resize:vertical; min-height:56px;}
 .grupo-dia .recibo-item{padding:9px 12px;}
 .dias-barra{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:.72rem; color:var(--concreto);}
 .dia-cab-simple{display:flex; justify-content:space-between; padding:8px 0 4px; margin-top:6px; font-size:.74rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--concreto); border-bottom:1px solid var(--linea-fuerte);}
-.comanda .rango-dias{font-size:.58rem; color:#5c4b2e; margin:-2px 0 6px; font-family:'IBM Plex Mono',monospace;}
+.comanda .rango-dias{font-size:.58rem; color:#AEBBCB; margin:-2px 0 6px; font-family:'IBM Plex Mono',monospace;}
 .modal-box.ancho .modal-actions.sticky-acciones{position:sticky; bottom:-26px; background:var(--panel); padding:12px 0 4px; margin-bottom:-4px; border-top:1px solid var(--linea); z-index:2;}
 
 /* ---------------- DIVIDIR CUENTA ---------------- */
@@ -539,6 +539,23 @@ textarea{resize:vertical; min-height:56px;}
 
 ::-webkit-scrollbar{width:8px; height:8px;}
 ::-webkit-scrollbar-thumb{background:var(--linea-fuerte); border-radius:10px;}
+
+/* ---------------- COLOR DE LA CASA: NOCHE OSCURA (--madera #0B1B2B) ---------------- */
+.topbar{background:var(--madera); border-bottom-color:var(--madera); color:#F7F4EC;}
+.topbar .brand small, .topbar .reloj, .topbar .usuario-chip .rol{color:#AEBBCB;}
+.topbar .reloj strong{color:#fff;}
+.topbar .tabs{background:rgba(247,244,236,.07); border-color:rgba(247,244,236,.16);}
+.topbar .tabs button{color:#C9D3E0;}
+.topbar .tabs button.active{background:#F7F4EC; color:var(--madera);}
+.topbar .tabs button .nav-badge{color:#fff;}
+.topbar .icon-btn, .topbar .usuario-chip{color:#F7F4EC; border-color:rgba(247,244,236,.24);}
+.topbar .icon-btn:hover, .topbar .usuario-chip:hover, .topbar .campana-btn.hay-nuevos{color:#fff; border-color:#F7F4EC;}
+.topbar .usuario-chip .av{background:#F7F4EC; color:var(--madera);}
+.cat-pills button.active{background:var(--madera); border-color:var(--madera);}
+.recibo{border-color:var(--madera);}
+.recibo-head{background:var(--madera); color:#F7F4EC; margin:-18px -18px 4px; padding:14px 18px; border-radius:13px 13px 0 0;}
+.recibo-head span{color:#AEBBCB;}
+.recibo .btn-oro{background:var(--madera);}
 
 /* ---------------- IMPRESION ---------------- */
 #recibo-imprimible{display:none;}
